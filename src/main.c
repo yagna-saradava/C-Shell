@@ -5,11 +5,13 @@
 #include "../include/prompt_input.h"
 #include "../include/lexer.h"
 #include "../include/parser.h"
+#include "../include/hop.h"
 
-char home_dir[1024];
+cshellState shell;
 
 int main() {
-    getcwd(home_dir, sizeof(home_dir));
+    getcwd(shell.home, sizeof(shell.home));
+    shell.hasPre = 0;
     char buffer[1025];
     
     while(1) {
@@ -34,13 +36,8 @@ int main() {
             curState = NORMAL;
             continue;
         }
-        
-        // for(int i=0; i<returnSize; i++) {
-        //     tokentype tt = tkns[i].type;
-        //     char* val = tkns[i].val;
 
-        //     printf("%s(%d)\n", val, tt);
-        // }
+        if(tkns[0].val != NULL && !strcmp(tkns[0].val, "hop")) processHop(tkns, returnSize);
     }
     return 0;
 }
