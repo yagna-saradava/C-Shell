@@ -12,8 +12,10 @@ state curState = NORMAL;
 static void readBuffer() {
     tokens[tokensIdx].val = malloc(bufferIdx+2);
     tokens[tokensIdx].type = TOK_WORD;
+
+    tokens[tokensIdx].val[bufferIdx+1] = '\0';
     while(bufferIdx>=0) {
-        (tokens[tokensIdx].val)[bufferIdx] = buffer[bufferIdx];
+        tokens[tokensIdx].val[bufferIdx] = buffer[bufferIdx];
         bufferIdx--;
     }
     tokensIdx++;

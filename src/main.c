@@ -6,6 +6,7 @@
 #include "../include/lexer.h"
 #include "../include/parser.h"
 #include "../include/hop.h"
+#include "../include/reveal.h"
 
 cshellState shell;
 
@@ -38,6 +39,22 @@ int main() {
         }
 
         if(tkns[0].val != NULL && !strcmp(tkns[0].val, "hop")) processHop(tkns, returnSize);
+        if(tkns[0].val != NULL && !strcmp(tkns[0].val, "reveal")) {
+            int all = 0, recursive = 0;
+            int idx = 1;
+            while(tkns[idx].val != NULL && tkns[idx].val[0] == '-') {
+                char* string = tkns[idx].val;
+                for(int i=0; i<strlen(string); i++) {
+                    if(string[i] == 'a') all = 1;
+                    if(string[i] == 't') recursive = 1;
+                }
+                idx++;
+            }
+            char* dir = tkns[idx].val;
+
+            if(dir == NULL) dir = ".";
+            printLs(dir, all, recursive);
+        }
     }
     return 0;
 }
