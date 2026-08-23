@@ -8,6 +8,7 @@
 #include "../include/hop.h"
 #include "../include/reveal.h"
 #include "../include/peek.h"
+#include "../include/locate.h"
 
 cshellState shell;
 
@@ -67,6 +68,9 @@ int main() {
                 idx++;
             }
             processPeek(tkns, returnSize, cnt, rev);
+        } else if(tkns[0].val != NULL && !strcmp(tkns[0].val, "locate")) {
+            if(returnSize == 1 || tkns[1].val == NULL) printf("locate: invalid syntax\n");
+            else processLocate(tkns, returnSize);
         }
     }
     return 0;
