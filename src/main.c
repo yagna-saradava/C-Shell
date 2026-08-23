@@ -7,6 +7,7 @@
 #include "../include/parser.h"
 #include "../include/hop.h"
 #include "../include/reveal.h"
+#include "../include/peek.h"
 
 cshellState shell;
 
@@ -20,14 +21,14 @@ int main() {
         printf("%s ", prompt);
 
         if(fgets(buffer, 1025, stdin) == NULL) {
+            clearerr(stdin);
             printf("\n");
-            break;
+            continue;
         }
 
         buffer[strcspn(buffer, "\n")] = '\0';
         int returnSize = 0;
         token* tkns = lexerTokens(buffer, &returnSize);
-        // printf("%d\n", returnSize);
         int state = parseInput(tkns, returnSize);
         if(state == 0) {
             printf("cshell: invalid syntax\n");
@@ -39,7 +40,7 @@ int main() {
         }
 
         if(tkns[0].val != NULL && !strcmp(tkns[0].val, "hop")) processHop(tkns, returnSize);
-        if(tkns[0].val != NULL && !strcmp(tkns[0].val, "reveal")) {
+        else if(tkns[0].val != NULL && !strcmp(tkns[0].val, "reveal")) {
             int all = 0, recursive = 0;
             int idx = 1;
             while(tkns[idx].val != NULL && tkns[idx].val[0] == '-') {
@@ -54,6 +55,18 @@ int main() {
 
             if(dir == NULL) dir = ".";
             printLs(dir, all, recursive);
+        } else if(tkns[0].val != NULL && !strcmp(tkns[0].val, "peek")) {
+            int cnt = 0, rev = 0;
+            int idx = 1;
+            while(tkns[idx].val != NULL && tkns[idx].val[0] == '-') {
+                char* string = tkns[idx].val;
+                for(int i=0; i<strlen(string); i++) {
+                    if(string[i] == 'n') cnt = 1;
+                    if(string[i] == 'r') rev = 1;
+                }
+                idx++;
+            }
+            processPeek(tkns, returnSize, cnt, rev);
         }
     }
     return 0;
