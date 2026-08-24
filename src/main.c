@@ -9,6 +9,7 @@
 #include "../include/reveal.h"
 #include "../include/peek.h"
 #include "../include/locate.h"
+#include "../include/cmdExecute.h"
 
 cshellState shell;
 
@@ -71,7 +72,7 @@ int main() {
         } else if(tkns[0].val != NULL && !strcmp(tkns[0].val, "locate")) {
             if(returnSize == 1 || tkns[1].val == NULL) printf("locate: invalid syntax\n");
             else processLocate(tkns, returnSize);
-        }
+        } else processCommand(tkns, returnSize);
     }
     return 0;
 }
