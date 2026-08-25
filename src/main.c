@@ -41,38 +41,7 @@ int main() {
             continue;
         }
 
-        if(tkns[0].val != NULL && !strcmp(tkns[0].val, "hop")) processHop(tkns, returnSize);
-        else if(tkns[0].val != NULL && !strcmp(tkns[0].val, "reveal")) {
-            int all = 0, recursive = 0;
-            int idx = 1;
-            while(tkns[idx].val != NULL && tkns[idx].val[0] == '-') {
-                char* string = tkns[idx].val;
-                for(int i=0; i<strlen(string); i++) {
-                    if(string[i] == 'a') all = 1;
-                    if(string[i] == 't') recursive = 1;
-                }
-                idx++;
-            }
-            char* dir = tkns[idx].val;
-
-            if(dir == NULL) dir = ".";
-            printLs(dir, all, recursive);
-        } else if(tkns[0].val != NULL && !strcmp(tkns[0].val, "peek")) {
-            int cnt = 0, rev = 0;
-            int idx = 1;
-            while(tkns[idx].val != NULL && tkns[idx].val[0] == '-') {
-                char* string = tkns[idx].val;
-                for(int i=0; i<strlen(string); i++) {
-                    if(string[i] == 'n') cnt = 1;
-                    if(string[i] == 'r') rev = 1;
-                }
-                idx++;
-            }
-            processPeek(tkns, returnSize, cnt, rev);
-        } else if(tkns[0].val != NULL && !strcmp(tkns[0].val, "locate")) {
-            if(returnSize == 1 || tkns[1].val == NULL) printf("locate: invalid syntax\n");
-            else processLocate(tkns, returnSize);
-        } else processCommand(tkns, returnSize);
+        processCommand(tkns, returnSize);
     }
     return 0;
 }

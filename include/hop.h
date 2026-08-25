@@ -2,7 +2,7 @@
 #define HOP_H
 
 #include "lexer.h"
-void processHop(token* tokens, int len);
+void processHop(int argc, char** argv);
 
 typedef struct {
     char path[1024];

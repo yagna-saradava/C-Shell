@@ -43,14 +43,10 @@ static void printLsHelper(const char* path, const char* prefix, int showAll, int
             continue;
         }
 
-        int isDir = (files[i]->d_type == DT_DIR) ? 1 : 0;
-        if(isDir==0 && files[i]->d_type == DT_UNKNOWN) {
-            char full_path[1024];
-            snprintf(full_path, sizeof(full_path), "%s/%s", path, files[i]->d_name);
-            // if(access(full_path, F_OK) == 0) isDir = 1;
-            struct stat st;
-            if(stat(full_path, &st) == 0 && S_ISDIR(st.st_mode)) isDir = 1;
-        }
+        char full_path[1024];
+        snprintf(full_path, sizeof(full_path), "%s/%s", path, files[i]->d_name);
+        struct stat st;
+        int isDir = (stat(full_path, &st) == 0 && S_ISDIR(st.st_mode));
 
         char nxtPrefix[2048];
         if(strlen(prefix) == 0) snprintf(nxtPrefix, sizeof(nxtPrefix), "%s", files[i]->d_name);
@@ -91,4 +87,20 @@ void printLs(const char* path, int showAll, int recursive) {
         return;
     }
     printLsHelper(target_path, "", showAll, recursive);
+}
+
+void processReveal(int argc, char** argv) {
+    int all = 0, recursive = 0;
+    int idx = 1;
+    while(idx < argc && argv[idx] != NULL && argv[idx][0] == '-') {
+        char* string = argv[idx];
+        for(size_t i=0; i<strlen(string); i++) {
+            if(string[i] == 'a') all = 1;
+            if(string[i] == 't') recursive = 1;
+        }
+        idx++;
+    }
+    char* dir = (idx < argc) ? argv[idx] : NULL;
+    if(dir == NULL) dir = ".";
+    printLs(dir, all, recursive);
 }

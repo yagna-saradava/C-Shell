@@ -163,16 +163,26 @@ static void peek_file(FILE* fp, int cnt, int rev, int* cntSt) {
     else fclose(fp);
 }
 
-void processPeek(token* tokens, int len, int cnt, int rev) {
+void processPeek(int argc, char** argv) {
+    int cnt = 0, rev = 0;
+    for(int i=1; i<argc; i++) {
+        if(argv[i] != NULL && argv[i][0] == '-' && strcmp(argv[i], "-") != 0) {
+            for(size_t j=0; j<strlen(argv[i]); j++) {
+                if(argv[i][j] == 'n') cnt = 1;
+                if(argv[i][j] == 'r') rev = 1;
+            }
+        }
+    }
+
     int fileCount = 0;
     int cntSt = 1;
-    for(int i=1; i<len; i++) {
-        if(tokens[i].val == NULL) break;
-        if(tokens[i].val[0]=='-' && strcmp(tokens[i].val, "-")!=0) continue;
+    for(int i=1; i<argc; i++) {
+        if(argv[i] == NULL) break;
+        if(argv[i][0]=='-' && strcmp(argv[i], "-")!=0) continue;
         
         fileCount++;
         FILE* fp;
-        char* filePath = tokens[i].val;
+        char* filePath = argv[i];
         if(strcmp(filePath, "-") != 0) {
             struct stat st;
             int status = stat(filePath, &st);

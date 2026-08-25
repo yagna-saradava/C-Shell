@@ -2,6 +2,6 @@
 #define LOCATE_H
 
 #include "lexer.h"
-void processLocate(token* tokens, int len);
+void processLocate(int argc, char** argv);
 
 #endif

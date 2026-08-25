@@ -22,6 +22,7 @@ static void readBuffer() {
 }
 
 token* lexerTokens(const char* string, int* returnSize) {
+    bufferIdx = -1;
     int pos = 0;
     int l = strlen(string);
     while(pos <= l) {
@@ -101,29 +102,18 @@ token* lexerTokens(const char* string, int* returnSize) {
             curState = DOUBLE;
             pos++;
             while(pos < l) {
-                if(string[pos] == '\\') {
-                    curState = ESCAPE;
+                if(string[pos] == '"') {
                     pos++;
-                    if(pos<l && string[pos] != '"') {
-                        buffer[++bufferIdx] = string[pos];
-                        curState = DOUBLE;
-                        pos++;
-                        // printf("ASCII=%d\n", string[pos]);
-                    } else break;
-                } else if(string[pos] == '\'') {
-                    curState = SINGLE;
-                    pos++;
-                    while(pos < l) {
-                        if(string[pos] == '\'') {
-                            curState = DOUBLE;
-                            break;
-                        }
-                        buffer[++bufferIdx] = string[pos++];
-                    }
-                    pos++;
-                } else if(string[pos] == '"') {
                     curState = NORMAL;
                     break;
+                } else if(string[pos] == '\\' && pos+1<l) {
+                    if(string[pos+1] == '\\' || string[pos+1] == '"') {
+                        buffer[++bufferIdx] = string[++pos];
+                        pos++;
+                    } else {
+                        buffer[++bufferIdx] = string[pos++];
+                        buffer[++bufferIdx] = string[pos++];
+                    }
                 } else buffer[++bufferIdx] = string[pos++];
             }
             pos++;

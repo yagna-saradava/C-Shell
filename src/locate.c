@@ -37,10 +37,10 @@ static void locateOne(const char* path) {
     if(found == 0) printf("locate: command not found (%s)\n", path);
 }
 
-void processLocate(token* tokens, int len) {
-    for(int i=1; i<len; i++) {
-        if(tokens[i].val == NULL) break;
-        char* path = tokens[i].val;
+void processLocate(int argc, char** argv) {
+    for(int i=1; i<argc; i++) {
+        if(argv[i] == NULL) break;
+        char* path = argv[i];
         locateOne(path);
     }
 }

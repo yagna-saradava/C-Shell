@@ -6,12 +6,12 @@
 #include "../include/prompt_input.h"
 
 static char* processDir(char* input, const char* home) {
-    int l = strlen(home);
+    size_t l = strlen(home);
     bool homePresent = true;
 
     if(strlen(input)<l) homePresent = false;
     else {
-        for(int i=0; i<l; i++) {
+        for(size_t i=0; i<l; i++) {
             if(home[i] != input[i]) {
                 homePresent = false;
                 break;
@@ -23,7 +23,7 @@ static char* processDir(char* input, const char* home) {
         char* answer = malloc(strlen(input)+l);
         answer[0] = '~';
         int idx = 1;
-        for(int i=l; i<strlen(input); i++) answer[idx++] = input[i];
+        for(size_t i=l; i<strlen(input); i++) answer[idx++] = input[i];
         answer[idx] = '\0';
         return answer;
     } else return input;

@@ -104,13 +104,13 @@ static void hop_to(const char* dest) {
     update_frecency(new_curr);
 }
 
-void processHop(token* tokens, int len) {
-    if(len <= 1 || tokens[1].val == NULL) {
+void processHop(int argc, char** argv) {
+    if(argc <= 1 || argv[1] == NULL) {
         hop_to(shell.home);
         return;
     }
-    for(int i=1; i<len; i++) {
-        const char* arg = tokens[i].val;
+    for(int i=1; i<argc; i++) {
+        const char* arg = argv[i];
         if(arg == NULL) break;
 
         if(strcmp(arg, "~") == 0) hop_to(shell.home);
@@ -122,7 +122,10 @@ void processHop(token* tokens, int len) {
             else {
                 char* match = get_frecency_match(arg);
                 if(match) hop_to(match);
-                else printf("hop: no such directory\n");
+                else {
+                    printf("hop: no such directory\n");
+                    break;
+                }
             }
         }
     }

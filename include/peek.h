@@ -2,6 +2,6 @@
 #define PEEK_H
 
 #include "../include/lexer.h"
-void processPeek(token* tokens, int len, int cnt, int rev);
+void processPeek(int argc, char** argv);
 
 #endif
