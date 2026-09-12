@@ -10,6 +10,7 @@
 #include "../include/locate.h"
 #include "../include/reveal.h"
 
+// for input redirection
 static int setupInput(command* cmd) {
     int tmpFd = -1;
     if(cmd->inputLen > 0) {
@@ -42,6 +43,7 @@ static int setupInput(command* cmd) {
     return tmpFd;
 }
 
+// for output redirection
 static outputDescriptor* setupOutput(command* cmd) {
     outputDescriptor* result = malloc(sizeof(outputDescriptor));
 
@@ -66,6 +68,7 @@ static outputDescriptor* setupOutput(command* cmd) {
     return result;
 }
 
+// handle 4 cmds created in Part B separately
 static int isBuiltinCommand(command* cmd) {
     if(
         cmd->argc > 0 && 
@@ -86,6 +89,7 @@ static void runBuiltinCommand(command* cmd) {
     else if(!strcmp(cmd->argv[0], "locate")) processLocate(cmd->argc, cmd->argv);
 }
 
+// execute a single command
 static void executeCommand(command* cmd) {
     int tmpFd = setupInput(cmd);
     outputDescriptor* od = setupOutput(cmd);
@@ -141,7 +145,8 @@ static void executeCommand(command* cmd) {
     free(od);
 }
 
-static void execPipe(token* tokens, int len) {
+// handle pipelines and execute accordingly
+static int execPipe(token* tokens, int len) {
     int pipeCnt = 0;
     for(int i=0; i<len; i++) {
         if(tokens[i].type == OP_PIPE) pipeCnt++;
@@ -199,6 +204,7 @@ static void execPipe(token* tokens, int len) {
         }
     }
 
+    int retVal = 0;
     int pipes[pipeCnt][2];
     for(int i=0; i<pipeCnt; i++) {
         if(pipe(pipes[i]) < 0) {
@@ -207,7 +213,7 @@ static void execPipe(token* tokens, int len) {
                 close(pipes[j][0]);
                 close(pipes[j][1]);
             }
-            return;
+            return 1;   //fail
         }
     }
 
@@ -221,13 +227,19 @@ static void execPipe(token* tokens, int len) {
                 close(pipes[j][1]);
             }
             for(int j=0; j<i; j++) waitpid(pids[j], NULL, 0);
-            return;
+            return 1;   //fail
         } else if(pids[i] == 0) {   // child
             if(i>0) {
-                if(dup2(pipes[i-1][0], STDIN_FILENO) < 0) exit(1);
+                if(dup2(pipes[i-1][0], STDIN_FILENO) < 0) {
+                    exit(1);
+                    retVal = 1; //fail
+                }
             }
             if(i<cmdCnt-1) {
-                if(dup2(pipes[i][1], STDOUT_FILENO) < 0) exit(1);
+                if(dup2(pipes[i][1], STDOUT_FILENO) < 0) {
+                    exit(1);
+                    retVal = 1; //fail
+                }
             }
             for(int j=0; j<pipeCnt; j++) {
                 close(pipes[j][0]);
@@ -235,6 +247,7 @@ static void execPipe(token* tokens, int len) {
             }
             executeCommand(cmd[i]);
             exit(0);
+            retVal = 0; //success
         }
     }
 
@@ -255,17 +268,19 @@ static void execPipe(token* tokens, int len) {
         free(cmd[i]);
     }
     free(cmd);
+
+    return retVal;
 }
 
-void processCommand(token* tokens, int len) {
+// find if there are pipes and if not then run directly else handle control to pipe controller
+static int processCommand(token* tokens, int len) {
     int pipeCnt = 0;
     for(int i=0; i<len; i++) {
         if(tokens[i].type == OP_PIPE) pipeCnt++;
     }
 
     if(pipeCnt > 0) {
-        execPipe(tokens, len);
-        return;
+        return execPipe(tokens, len);
     }
 
     command* cmd = malloc(sizeof(command));
@@ -278,6 +293,7 @@ void processCommand(token* tokens, int len) {
     cmd->outputLen = 0;
 
     int j=0;
+    int retVal = 0;
     while(j<len) {
         if(tokens[j].type == TOK_END) { j++; continue; }
         if(tokens[j].type == OP_LT) {
@@ -316,7 +332,7 @@ void processCommand(token* tokens, int len) {
         free(cmd->output_files);
         free(cmd->output_modes);
         free(cmd);
-        return;
+        return 1;   //fail
     }
 
     if (isBuiltinCommand(cmd)) {
@@ -362,13 +378,13 @@ void processCommand(token* tokens, int len) {
         free(cmd->output_files);
         free(cmd->output_modes);
         free(cmd);
-        return;
+        return 0; //success
     }
 
     char* cName = cmd->argv[0];
     if(strchr(cName, '/')) {
         if(access(cName, X_OK) == 0) executeCommand(cmd);
-        else exit(1);
+        else retVal = 1; //fail
     } else if(cName[0] == '%') {
         int l = strlen(cName);
         for(int j=0; j<l-1; j++) cmd->argv[0][j] = cName[j+1];
@@ -394,7 +410,10 @@ void processCommand(token* tokens, int len) {
             }
             free(cpy);
         }
-        if(!done) printf("cshell: command not found (%s)\n", cmd->argv[0]);
+        if(!done) {
+            printf("cshell: command not found (%s)\n", cmd->argv[0]);
+            retVal = 1; //fail
+        } else retVal = 0;  //success
     } else {
         char cwd[2048];
         getcwd(cwd, sizeof(cwd));
@@ -431,7 +450,10 @@ void processCommand(token* tokens, int len) {
             }
         }
 
-        if(!done) printf("cshell: command not found (%s)\n", cName);
+        if(!done) {
+            printf("cshell: command not found (%s)\n", cName);
+            retVal = 1; //fail
+        } else retVal = 0;  // success
     }
 
     for(int j=0; j<cmd->argc; j++) free(cmd->argv[j]);
@@ -442,4 +464,24 @@ void processCommand(token* tokens, int len) {
     free(cmd->output_files);
     free(cmd->output_modes);
     free(cmd);
+
+    return retVal;
+}
+
+void execSequential(token* tokens, int len) {
+    token** oneCmd = malloc(sizeof(token*)*len);
+    int cmdCount = -1;
+
+    for(int i=0; i<len; i++) {
+        if(tokens[i].type != OP_SEMI) {
+            cmdCount++;
+            oneCmd[cmdCount] = malloc(sizeof(token)*len);
+            int idx = 0;
+            while(i<len && tokens[i].type != OP_SEMI) oneCmd[cmdCount][idx++] = tokens[i++];
+            if(processCommand(oneCmd[cmdCount], idx)) break;
+        }
+    }
+
+    for(int i=0; i<=cmdCount; i++) free(oneCmd[i]);
+    free(oneCmd);
 }

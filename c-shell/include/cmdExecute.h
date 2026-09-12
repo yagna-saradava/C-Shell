@@ -2,7 +2,7 @@
 #define CMDEXECUTE_H
 
 #include "lexer.h"
-void processCommand(token* tokens, int len);
+void execSequential(token* tokens, int len);
 
 typedef struct {
     char** argv;

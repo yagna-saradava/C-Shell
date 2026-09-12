@@ -5,10 +5,10 @@
 #include "../include/prompt_input.h"
 #include "../include/lexer.h"
 #include "../include/parser.h"
-#include "../include/hop.h"
-#include "../include/reveal.h"
-#include "../include/peek.h"
-#include "../include/locate.h"
+// #include "../include/hop.h"
+// #include "../include/reveal.h"
+// #include "../include/peek.h"
+// #include "../include/locate.h"
 #include "../include/cmdExecute.h"
 
 cshellState shell;
@@ -41,7 +41,7 @@ int main() {
             continue;
         }
 
-        processCommand(tkns, returnSize);
+        execSequential(tkns, returnSize);
     }
     return 0;
 }
