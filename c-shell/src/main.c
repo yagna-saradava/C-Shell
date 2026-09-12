@@ -10,15 +10,18 @@
 // #include "../include/peek.h"
 // #include "../include/locate.h"
 #include "../include/cmdExecute.h"
+#include "../include/backgroundExec.h"
 
 cshellState shell;
 
 int main() {
+    initSigchld();
     getcwd(shell.home, sizeof(shell.home));
     shell.hasPre = 0;
     char buffer[1025];
     
     while(1) {
+        checkJobs();
         char* prompt = getPrompt();
         printf("%s ", prompt);
 

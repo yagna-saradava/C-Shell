@@ -4,11 +4,13 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/wait.h>
+#include <signal.h>
 #include "../include/cmdExecute.h"
 #include "../include/hop.h"
 #include "../include/peek.h"
 #include "../include/locate.h"
 #include "../include/reveal.h"
+#include "../include/backgroundExec.h"
 
 // for input redirection
 static int setupInput(command* cmd) {
@@ -90,7 +92,28 @@ static void runBuiltinCommand(command* cmd) {
 }
 
 // execute a single command
-static void executeCommand(command* cmd) {
+static void executeCommand(command* cmd, int isBg, char* origName) {
+    int bgPid = -1;
+    if(isBg) {
+        sigset_t mask;
+        sigemptyset(&mask);
+        sigaddset(&mask, SIGCHLD);
+        sigprocmask(SIG_BLOCK, &mask, NULL);
+
+        bgPid = fork();
+        if(bgPid < 0) {
+            fprintf(stderr, "Fork Failed\n"); 
+            sigprocmask(SIG_UNBLOCK, &mask, NULL);
+            exit(1); 
+        } else if(bgPid > 0) {  //parent
+            addJob(bgPid, origName); 
+            sigprocmask(SIG_UNBLOCK, &mask, NULL);
+            return; 
+        } else {
+            sigprocmask(SIG_UNBLOCK, &mask, NULL);
+            setpgid(0, 0);   // child
+        }
+    }
     int tmpFd = setupInput(cmd);
     outputDescriptor* od = setupOutput(cmd);
 
@@ -143,10 +166,11 @@ static void executeCommand(command* cmd) {
     }
 
     free(od);
+    if(isBg) exit(0);
 }
 
 // handle pipelines and execute accordingly
-static int execPipe(token* tokens, int len) {
+static int execPipe(token* tokens, int len, int isBg) {
     int pipeCnt = 0;
     for(int i=0; i<len; i++) {
         if(tokens[i].type == OP_PIPE) pipeCnt++;
@@ -205,6 +229,39 @@ static int execPipe(token* tokens, int len) {
     }
 
     int retVal = 0;
+    int bgPid = -1;
+    if(isBg) {
+        sigset_t mask;
+        sigemptyset(&mask);
+        sigaddset(&mask, SIGCHLD);
+        sigprocmask(SIG_BLOCK, &mask, NULL);
+
+        bgPid = fork();
+        if(bgPid < 0) {
+            fprintf(stderr, "Fork Failed\n"); 
+            sigprocmask(SIG_UNBLOCK, &mask, NULL);
+            return 1; 
+        } else if(bgPid > 0) {  // parent
+            addJob(bgPid, cmd[0]->argv[0]);
+            sigprocmask(SIG_UNBLOCK, &mask, NULL);
+            for(int i=0; i<cmdCnt; i++) {
+                for(int j=0; j<cmd[i]->argc; j++) free(cmd[i]->argv[j]);
+                for(int j=0; j<cmd[i]->inputLen; j++) free(cmd[i]->input_files[j]);
+                for(int j=0; j<cmd[i]->outputLen; j++) free(cmd[i]->output_files[j]);
+                free(cmd[i]->argv);
+                free(cmd[i]->input_files);
+                free(cmd[i]->output_files);
+                free(cmd[i]->output_modes);
+                free(cmd[i]);
+            }
+            free(cmd);
+            return 0;
+        } else {
+            sigprocmask(SIG_UNBLOCK, &mask, NULL);
+            setpgid(0, 0);   //child
+        }
+    }
+
     int pipes[pipeCnt][2];
     for(int i=0; i<pipeCnt; i++) {
         if(pipe(pipes[i]) < 0) {
@@ -245,7 +302,7 @@ static int execPipe(token* tokens, int len) {
                 close(pipes[j][0]);
                 close(pipes[j][1]);
             }
-            executeCommand(cmd[i]);
+            executeCommand(cmd[i], 0, cmd[i]->argv[0]);
             exit(0);
             retVal = 0; //success
         }
@@ -273,14 +330,14 @@ static int execPipe(token* tokens, int len) {
 }
 
 // find if there are pipes and if not then run directly else handle control to pipe controller
-static int processCommand(token* tokens, int len) {
+static int processCommand(token* tokens, int len, int isBg) {
     int pipeCnt = 0;
     for(int i=0; i<len; i++) {
         if(tokens[i].type == OP_PIPE) pipeCnt++;
     }
 
     if(pipeCnt > 0) {
-        return execPipe(tokens, len);
+        return execPipe(tokens, len, isBg);
     }
 
     command* cmd = malloc(sizeof(command));
@@ -335,7 +392,38 @@ static int processCommand(token* tokens, int len) {
         return 1;   //fail
     }
 
-    if (isBuiltinCommand(cmd)) {
+    if(isBuiltinCommand(cmd)) {
+        int bgPid = -1;
+        char* origName = cmd->argv[0];
+        if(isBg) {
+            sigset_t mask;
+            sigemptyset(&mask);
+            sigaddset(&mask, SIGCHLD);
+            sigprocmask(SIG_BLOCK, &mask, NULL);
+
+            bgPid = fork();
+            if(bgPid < 0) { 
+                fprintf(stderr, "Fork Failed\n"); 
+                sigprocmask(SIG_UNBLOCK, &mask, NULL);
+                return 1; 
+            } else if(bgPid > 0) { // parent
+                addJob(bgPid, origName);
+                sigprocmask(SIG_UNBLOCK, &mask, NULL);
+                for(int j=0; j<cmd->argc; j++) free(cmd->argv[j]);
+                for(int j=0; j<cmd->inputLen; j++) free(cmd->input_files[j]);
+                for(int j=0; j<cmd->outputLen; j++) free(cmd->output_files[j]);
+                free(cmd->argv); 
+                free(cmd->input_files); 
+                free(cmd->output_files); 
+                free(cmd->output_modes); 
+                free(cmd);
+                return 0;
+            } else {
+                sigprocmask(SIG_UNBLOCK, &mask, NULL);
+                setpgid(0, 0);
+            }
+        }
+
         int saved_stdout = dup(STDOUT_FILENO);
         int saved_stdin = dup(STDIN_FILENO);
         
@@ -378,12 +466,14 @@ static int processCommand(token* tokens, int len) {
         free(cmd->output_files);
         free(cmd->output_modes);
         free(cmd);
+        if(isBg) exit(0);
         return 0; //success
     }
 
     char* cName = cmd->argv[0];
+    char* origName = strdup(cName);
     if(strchr(cName, '/')) {
-        if(access(cName, X_OK) == 0) executeCommand(cmd);
+        if(access(cName, X_OK) == 0) executeCommand(cmd, isBg, origName);
         else retVal = 1; //fail
     } else if(cName[0] == '%') {
         int l = strlen(cName);
@@ -401,7 +491,7 @@ static int processCommand(token* tokens, int len) {
                 if(access(path, X_OK) == 0) {
                     free(cmd->argv[0]);
                     cmd->argv[0] = strdup(path);
-                    executeCommand(cmd);
+                    executeCommand(cmd, isBg, origName);
                     done = 1;
                     break;
                 }
@@ -425,7 +515,7 @@ static int processCommand(token* tokens, int len) {
         if(access(absPath, X_OK) == 0) {
             free(cmd->argv[0]);
             cmd->argv[0] = strdup(absPath);
-            executeCommand(cmd);
+            executeCommand(cmd, isBg, origName);
             done = 1;
         }
 
@@ -439,7 +529,7 @@ static int processCommand(token* tokens, int len) {
                     if(access(absPath, X_OK) == 0) {
                         free(cmd->argv[0]);
                         cmd->argv[0] = strdup(absPath);
-                        executeCommand(cmd);
+                        executeCommand(cmd, isBg, origName);
                         done = 1;
                         break;
                     }
@@ -455,7 +545,7 @@ static int processCommand(token* tokens, int len) {
             retVal = 1; //fail
         } else retVal = 0;  // success
     }
-
+    free(origName);
     for(int j=0; j<cmd->argc; j++) free(cmd->argv[j]);
     free(cmd->argv);
     for(int j=0; j<cmd->inputLen; j++) free(cmd->input_files[j]);
@@ -470,18 +560,21 @@ static int processCommand(token* tokens, int len) {
 
 void execSequential(token* tokens, int len) {
     token** oneCmd = malloc(sizeof(token*)*len);
+    int* bgFlags = malloc(sizeof(int)*len);
     int cmdCount = -1;
 
     for(int i=0; i<len; i++) {
-        if(tokens[i].type != OP_SEMI) {
+        if(tokens[i].type != OP_SEMI && tokens[i].type != OP_AMP) {
             cmdCount++;
             oneCmd[cmdCount] = malloc(sizeof(token)*len);
             int idx = 0;
-            while(i<len && tokens[i].type != OP_SEMI) oneCmd[cmdCount][idx++] = tokens[i++];
-            if(processCommand(oneCmd[cmdCount], idx)) break;
+            while(i<len && tokens[i].type != OP_SEMI && tokens[i].type != OP_AMP) oneCmd[cmdCount][idx++] = tokens[i++];
+            bgFlags[cmdCount] = (i<len && tokens[i].type == OP_AMP) ? 1 : 0;
+            if(processCommand(oneCmd[cmdCount], idx, bgFlags[cmdCount])) break;
         }
     }
 
     for(int i=0; i<=cmdCount; i++) free(oneCmd[i]);
     free(oneCmd);
+    free(bgFlags);
 }
