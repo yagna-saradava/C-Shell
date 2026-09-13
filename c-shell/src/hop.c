@@ -3,7 +3,6 @@
 #include <unistd.h>
 #include <time.h>
 #include "../include/hop.h"
-#include "../include/lexer.h"
 #include "../include/prompt_input.h"
 
 #define HISTORY_FILE ".hop_history"
