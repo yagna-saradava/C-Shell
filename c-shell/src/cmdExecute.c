@@ -417,21 +417,18 @@ void execSequential(token *tokens, int len) {
     int *bgFlags = malloc(sizeof(int) * len);
     int cmdCount = -1;
 
-    for (int i = 0; i < len; i++) {
-        if (tokens[i].type != OP_SEMI && tokens[i].type != OP_AMP) {
+    for(int i = 0; i < len; i++) {
+        if(tokens[i].type != OP_SEMI && tokens[i].type != OP_AMP) {
             cmdCount++;
             oneCmd[cmdCount] = malloc(sizeof(token) * len);
             int idx = 0;
-            while (i < len && tokens[i].type != OP_SEMI && tokens[i].type != OP_AMP)
-                oneCmd[cmdCount][idx++] = tokens[i++];
+            while(i < len && tokens[i].type != OP_SEMI && tokens[i].type != OP_AMP) oneCmd[cmdCount][idx++] = tokens[i++];
             bgFlags[cmdCount] = (i < len && tokens[i].type == OP_AMP) ? 1 : 0;
-            if (processCommand(oneCmd[cmdCount], idx, bgFlags[cmdCount]))
-                break;
+            if(processCommand(oneCmd[cmdCount], idx, bgFlags[cmdCount])) break;
         }
     }
 
-    for (int i = 0; i <= cmdCount; i++)
-        free(oneCmd[i]);
+    for(int i = 0; i <= cmdCount; i++) free(oneCmd[i]);
     free(oneCmd);
     free(bgFlags);
 }
