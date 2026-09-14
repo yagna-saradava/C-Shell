@@ -27,6 +27,7 @@ extern int numJobs;
 void addJob(pid_t pgid, int numProcs, pid_t *pids, char **cmdNames);
 void addStoppedJob(pid_t pgid, int numProcs, pid_t *pids, char **cmdNames);
 int hasStoppedJobs();
+int hasBgJobs();
 void killAllJobs();
 void initSigchld();
 void checkJobs();

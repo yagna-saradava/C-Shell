@@ -1,0 +1,38 @@
+import pexpect
+import sys
+import time
+
+child = pexpect.spawn('./shell.out', cwd='/home/yagna-saradava/Desktop/mini-project1/c-shell', encoding='utf-8')
+child.expect(r"> ")
+print("Sending Ctrl+C")
+child.sendintr() # Sends SIGINT
+child.expect(r"> ")
+print("Ctrl+C didn't exit!")
+
+print("Starting background job: sleep 1 &")
+child.sendline("sleep 1 &")
+child.expect(r"> ")
+print("Waiting 2 seconds for it to finish...")
+time.sleep(2)
+child.expect("sleep with pid .* exited normally")
+print("It printed immediately!")
+child.sendline("")
+child.expect(r"> ")
+
+print("Starting another bg job: sleep 10 &")
+child.sendline("sleep 10 &")
+child.expect(r"> ")
+print("Sending Ctrl+D")
+child.sendeof()
+try:
+    child.expect("there are background jobs")
+    print("Caught warning about bg jobs")
+except pexpect.TIMEOUT:
+    print("Failed to catch warning")
+
+child.sendeof()
+try:
+    child.expect(pexpect.EOF, timeout=2)
+    print("Shell exited successfully")
+except pexpect.TIMEOUT:
+    print("Failed to exit on second Ctrl+D")

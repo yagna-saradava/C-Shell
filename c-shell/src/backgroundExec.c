@@ -81,6 +81,13 @@ int hasStoppedJobs() {
     return 0;
 }
 
+int hasBgJobs() {
+    for(int i=0; i<numJobs; i++) {
+        if(!jobs[i].isDone) return 1;
+    }
+    return 0;
+}
+
 void killAllJobs() {
     for(int i=0; i<numJobs; i++) {
         if(!jobs[i].isDone) kill(-jobs[i].pgid, SIGHUP);
@@ -99,6 +106,9 @@ static void sigchldHandler(int sig) {
                     if(WIFEXITED(status) || WIFSIGNALED(status)) {
                         jobs[i].procs[j].state = 2; // Exited
                         jobs[i].procs[j].status = status;
+                        if(WIFEXITED(status)) printf("\n%s with pid %d exited normally\n", jobs[i].procs[j].cmdName, jobs[i].procs[j].pid);
+                        else printf("\n%s with pid %d exited abnormally\n", jobs[i].procs[j].cmdName, jobs[i].procs[j].pid);
+                        fflush(stdout);
                     } else if(WIFSTOPPED(status)) {
                         jobs[i].procs[j].state = 1; // Stopped
                     } else if(WIFCONTINUED(status)) {
@@ -136,8 +146,6 @@ void checkJobs() {
     for(int i=0; i<numJobs; i++) {
         if(jobs[i].isDone) {
             for(int j=0; j<jobs[i].numProcs; j++) {
-                if(WIFEXITED(jobs[i].procs[j].status)) printf("%s with pid %d exited normally\n", jobs[i].procs[j].cmdName, jobs[i].procs[j].pid);
-                else if(WIFSIGNALED(jobs[i].procs[j].status)) printf("%s with pid %d exited abnormally\n", jobs[i].procs[j].cmdName, jobs[i].procs[j].pid);
                 free(jobs[i].procs[j].cmdName);
             }
 

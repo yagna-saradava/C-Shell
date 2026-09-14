@@ -13,7 +13,12 @@ cshellState shell;
 void sigintHandler(int sig) {}
 
 int main() {
-    signal(SIGINT, sigintHandler);
+    struct sigaction sa_int;
+    sigemptyset(&sa_int.sa_mask);
+    sa_int.sa_handler = sigintHandler;
+    sa_int.sa_flags = 0; // Don't restart fgets, let it return NULL
+    sigaction(SIGINT, &sa_int, NULL);
+
     signal(SIGTSTP, SIG_IGN);
     signal(SIGTTOU, SIG_IGN);
 
