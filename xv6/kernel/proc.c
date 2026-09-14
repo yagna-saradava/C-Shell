@@ -26,6 +26,19 @@ extern char trampoline[]; // trampoline.S
 // must be acquired before any p->lock.
 struct spinlock wait_lock;
 
+struct spinlock seq_lock;
+uint64 global_seq = 0;
+
+uint64
+get_next_seq(void)
+{
+  uint64 seq;
+  acquire(&seq_lock);
+  seq = global_seq++;
+  release(&seq_lock);
+  return seq;
+}
+
 // Allocate a page for each process's kernel stack.
 // Map it high in memory, followed by an invalid
 // guard page.
@@ -51,6 +64,7 @@ procinit(void)
 
   initlock(&pid_lock, "nextpid");
   initlock(&wait_lock, "wait_lock");
+  initlock(&seq_lock, "seq_lock");
   for (p = proc; p < &proc[NPROC]; p++) {
     initlock(&p->lock, "proc");
     p->state = UNUSED;
@@ -124,6 +138,15 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+  p->priority = 0;
+  p->ticks_in_slice = 0;
+  p->enter_seq = get_next_seq();
+  p->creation_time = ticks;
+  p->start_time = -1;
+  p->end_time = 0;
+  p->rtime = 0;
+  p->wtime = 0;
+  p->last_runnable_time = 0;
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -226,6 +249,10 @@ userinit(void)
   p->cwd = namei("/");
 
   p->state = RUNNABLE;
+  p->last_runnable_time = ticks;
+  p->priority = 0;
+  p->ticks_in_slice = 0;
+  p->enter_seq = get_next_seq();
 
   release(&p->lock);
 }
@@ -299,6 +326,10 @@ kfork(void)
 
   acquire(&np->lock);
   np->state = RUNNABLE;
+  np->last_runnable_time = ticks;
+  np->priority = 0;
+  np->ticks_in_slice = 0;
+  np->enter_seq = get_next_seq();
   release(&np->lock);
 
   return pid;
@@ -356,6 +387,12 @@ kexit(int status)
 
   p->xstate = status;
   p->state = ZOMBIE;
+  p->end_time = ticks;
+  uint turnaround_time = p->end_time - p->creation_time;
+  uint response_time = p->start_time - p->creation_time;
+  uint waiting_time = p->wtime;
+  if(p->pid > 2) printk("PID %d completed: Turnaround Time = %d, Waiting Time = %d, Response Time = %d\n", p->pid, turnaround_time, waiting_time, response_time);
+  p->end_time = ticks;
 
   release(&wait_lock);
 
@@ -442,12 +479,81 @@ scheduler(void)
     intr_off();
 
     int found = 0;
+
+#ifdef MLFQ
+    int best_idx = -1;
+    int best_prio = 100;
+    uint64 best_seq = 0;
+
+    for (int i = 0; i < NPROC; i++) {
+      p = &proc[i];
+      acquire(&p->lock);
+      if (p->state == RUNNABLE) {
+        if (best_idx == -1 || p->priority < best_prio || 
+           (p->priority == best_prio && p->enter_seq < best_seq)) {
+          best_idx = i;
+          best_prio = p->priority;
+          best_seq = p->enter_seq;
+        }
+      }
+      release(&p->lock);
+    }
+
+    if (best_idx != -1) {
+      p = &proc[best_idx];
+      acquire(&p->lock);
+      if (p->state == RUNNABLE) {
+        if (p->start_time == -1) p->start_time = ticks;
+        p->wtime += (ticks - p->last_runnable_time);
+        p->state = RUNNING;
+        c->proc = p;
+        swtch(&c->context, &p->context);
+        mycpu()->intena = 0;
+        c->proc = 0;
+        found = 1;
+      }
+      release(&p->lock);
+    }
+#elif defined(FIFO)
+    int best_idx = -1;
+    uint64 best_seq = 0;
+
+    for (int i = 0; i < NPROC; i++) {
+      p = &proc[i];
+      acquire(&p->lock);
+      if (p->state == RUNNABLE) {
+        if (best_idx == -1 || p->enter_seq < best_seq) {
+          best_idx = i;
+          best_seq = p->enter_seq;
+        }
+      }
+      release(&p->lock);
+    }
+
+    if (best_idx != -1) {
+      p = &proc[best_idx];
+      acquire(&p->lock);
+      if (p->state == RUNNABLE) {
+        if (p->start_time == -1) p->start_time = ticks;
+        p->wtime += (ticks - p->last_runnable_time);
+        p->state = RUNNING;
+        c->proc = p;
+        swtch(&c->context, &p->context);
+        mycpu()->intena = 0;
+        c->proc = 0;
+        found = 1;
+      }
+      release(&p->lock);
+    }
+#else
     for (p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
       if (p->state == RUNNABLE) {
         // Switch to chosen process.  It is the process's job
         // to release its lock and then reacquire it
         // before jumping back to us.
+        if (p->start_time == -1) p->start_time = ticks;
+        p->wtime += (ticks - p->last_runnable_time);
         p->state = RUNNING;
         c->proc = p;
         swtch(&c->context, &p->context);
@@ -462,6 +568,8 @@ scheduler(void)
       }
       release(&p->lock);
     }
+#endif
+
     if (found == 0) {
       // nothing to run; stop running on this core until an interrupt.
       asm volatile("wfi");
@@ -502,7 +610,22 @@ yield(void)
 {
   struct proc *p = myproc();
   acquire(&p->lock);
+#ifdef MLFQ
+  p->ticks_in_slice++;
+  int max_ticks;
+  if (p->priority == 0) max_ticks = 1;
+  else if (p->priority == 1) max_ticks = 4;
+  else if (p->priority == 2) max_ticks = 8;
+  else max_ticks = 16;
+
+  if (p->ticks_in_slice >= max_ticks) {
+    if (p->priority < 3) p->priority++;
+    p->enter_seq = get_next_seq();
+    p->ticks_in_slice = 0;
+  }
+#endif
   p->state = RUNNABLE;
+  p->last_runnable_time = ticks;
   sched();
   release(&p->lock);
 }
@@ -589,6 +712,9 @@ wakeup(void *chan)
       // go to sleep, also set it back to RUNNING.
       if (p->state == SLEEPING) {
         p->state = RUNNABLE;
+        p->last_runnable_time = ticks;
+        p->enter_seq = get_next_seq();
+        p->ticks_in_slice = 0;
       }
     }
     release(&p->lock);
@@ -610,6 +736,7 @@ kkill(int pid)
       if (p->state == SLEEPING) {
         // Wake process from sleep().
         p->state = RUNNABLE;
+        p->last_runnable_time = ticks;
       }
       release(&p->lock);
       return 0;
@@ -695,7 +822,27 @@ procdump(void)
       state = states[p->state];
     else
       state = "???";
-    printk("%d %s %s", p->pid, state, p->name);
-    printk("\n");
+#ifdef MLFQ
+    extern uint ticks;
+    uint ticks_since_boost = ticks % 48;
+    printk("%d %s %s priority:%d ticks in current slice:%d ticks since boost:%d\n", p->pid, state, p->name, p->priority, p->ticks_in_slice, ticks_since_boost);
+#else
+    printk("%d %s %s\n", p->pid, state, p->name);
+#endif
+  }
+}
+
+void
+boost_priorities(void)
+{
+  struct proc *p;
+  for(p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if(p->state != UNUSED) {
+      p->priority = 0;
+      p->enter_seq = get_next_seq();
+      p->ticks_in_slice = 0;
+    }
+    release(&p->lock);
   }
 }

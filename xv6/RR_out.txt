@@ -1,0 +1,7 @@
+schedulertest
+PID 7 completed: Turnaround Time = 11, Waiting Time = 5, Response Time = 1
+PID 8 completed: Turnaround Time = 13, Waiting Time = 7, Response Time = 2
+PID 4 completed: Turnaround Time = 100, Waiting Time = 10, Response Time = 0
+PID 6 completed: Turnaround Time = 101, Waiting Time = 8, Response Time = 1
+PID 5 completed: Turnaround Time = 101, Waiting Time = 10, Response Time = 1
+PID 3 completed: Turnaround Time = 101, Waiting Time = 0, Response Time = 0

@@ -101,4 +101,17 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  // Scheduling fields
+  int priority;          // Queue priority (0-3)
+  int ticks_in_slice;    // Ticks consumed in current slice
+  uint64 enter_seq;      // Sequence number for FIFO/queue ordering
+  
+  // Scheduling metrics
+  uint creation_time;
+  int start_time;
+  uint end_time;
+  uint rtime;
+  uint wtime;
+  uint last_runnable_time;
 };

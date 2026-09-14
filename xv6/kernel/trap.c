@@ -82,8 +82,12 @@ usertrap(void)
     kexit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2)
+  if (which_dev == 2) {
+    p->rtime++;
+#ifndef FIFO
     yield();
+#endif
+  }
 
   prepare_return();
 
@@ -154,8 +158,12 @@ kerneltrap()
   }
 
   // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2 && myproc() != 0)
+  if (which_dev == 2 && myproc() != 0) {
+    myproc()->rtime++;
+#ifndef FIFO
     yield();
+#endif
+  }
 
   // the yield() may have caused some traps to occur,
   // so restore trap registers for use by kernelvec.S's sepc instruction.
@@ -170,7 +178,19 @@ clockintr()
     acquire(&tickslock);
     ticks++;
     wakeup(&ticks);
+#ifdef MLFQ
+    int do_boost = 0;
+    if (ticks % 48 == 0) {
+      do_boost = 1;
+    }
+#endif
     release(&tickslock);
+
+#ifdef MLFQ
+    if (do_boost) {
+      boost_priorities();
+    }
+#endif
   }
 
   // ask for the next timer interrupt. this also clears
